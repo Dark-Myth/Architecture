@@ -1,0 +1,125 @@
+run:
+  run_id: "resp-prediction-001"
+  seed: 42
+  task_type: "respiratory_risk_prediction"
+  modality: "multimodal"
+
+data:
+  source_type: "local"
+  source_params: {}
+  dataset_adapter: "respiratory_multimodal_mock"
+  available_fields:
+    - "signal"
+    - "amplitude"
+    - "sampling_rate"
+    - "age"
+    - "spo2"
+    - "rr"
+    - "text"
+    - "gender"
+    - "diagnosis"
+  split_ratio:
+    train: 0.6
+    val: 0.2
+    test: 0.2
+
+acquisition:
+  provider: "huggingface_respiratory"
+  dataset_id: "respiratory_multimodal_mock"
+  source_ref: "mock_multimodal"
+  target_dir: "artifacts/datasets/respiratory_mock"
+  expected_hashes: {}
+  required_files: []
+  hooks:
+    pre_download: ["noop"]
+    post_download: []
+  options:
+    create_mock: true
+    num_samples: 30
+
+model:
+  model_source: "custom"
+  model_ref: "fallback"
+  model_adapter: "custom_model_adapter"
+  model_params: {}
+
+preprocessing:
+  optional_preprocessors: []
+  preprocessor_params: {}
+
+training:
+  engine: "pytorch"
+  epochs: 2
+  batch_size: 4
+  learning_rate: 0.0001
+  mixed_precision: false
+  multi_gpu: false
+
+evaluation:
+  enabled: true
+  threshold: 0.5
+
+checkpoint:
+  enabled: true
+  target_dir: "artifacts/checkpoints"
+  file_name: "resp-prediction-001.checkpoint.json"
+  resume_from: null
+
+workflow:
+  mode: "linear"
+  nodes:
+    - id: "validate"
+      node_type: "validate"
+      params: {}
+    - id: "multi_train"
+      node_type: "multi_model_train"
+      params:
+        parallel: true
+        worker_cap: 3
+        continue_on_error: true
+        models:
+          - model_id: "hf_audio_small"
+            model_source: "huggingface"
+            model_ref: "openai/whisper-small"
+            model_adapter: "hf_resp_audio_small"
+            model_params:
+              backend_mode: "heuristic"
+          - model_id: "hf_audio_base"
+            model_source: "huggingface"
+            model_ref: "openai/whisper-base"
+            model_adapter: "hf_resp_audio_base"
+            model_params:
+              backend_mode: "heuristic"
+          - model_id: "hf_vit_image"
+            model_source: "huggingface"
+            model_ref: "google/vit-base-patch16-224-in21k"
+            model_adapter: "hf_resp_vit_image"
+            model_params:
+              backend_mode: "heuristic"
+          - model_id: "custom_tabular"
+            model_source: "custom"
+            model_ref: "paper_tabular"
+            model_adapter: "custom_tabular_risk"
+          - model_id: "custom_audio_cnn"
+            model_source: "custom"
+            model_ref: "paper_audio_cnn"
+            model_adapter: "custom_audio_cnn"
+          - model_id: "custom_fusion"
+            model_source: "custom"
+            model_ref: "paper_fusion"
+            model_adapter: "custom_multimodal_fusion"
+    - id: "multi_eval"
+      node_type: "multi_model_evaluate"
+      params:
+        split: "test"
+        evaluator: "classification_basic"
+        weight_metric: "val_accuracy"
+    - id: "export"
+      node_type: "export"
+      params:
+        destination: "artifacts/models/resp-prediction-001"
+
+logging:
+  level: "INFO"
+  output_dir: "artifacts/logs"
+  emit_json: true

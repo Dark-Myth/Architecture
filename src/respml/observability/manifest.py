@@ -35,6 +35,10 @@ def build_run_manifest(config: dict[str, Any], state: dict[str, Any]) -> dict[st
         "preprocessing": dict(state.get("preprocessing", {})),
         "training": dict(state.get("training", {})),
         "evaluation": dict(state.get("evaluation", {})),
+        "multi_model_training": dict(state.get("multi_model_training", {})),
+        "multi_model_evaluation": dict(state.get("multi_model_evaluation", {})),
+        "multi_model_errors": dict(state.get("multi_model_errors", {})),
+        "multi_model_checkpoints": dict(state.get("multi_model_checkpoints", {})),
         "checkpoint": dict(state.get("checkpoint", {})),
         "events": list(state.get("events", [])),
     }

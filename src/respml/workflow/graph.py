@@ -45,49 +45,46 @@ def validate_component_compatibility(config: ExperimentConfig) -> None:
     if config.acquisition.dataset_id and not dataset_resolver_registry.exists("builtin"):
         raise ContractMismatchError("Dataset resolver 'builtin' is not registered")
 
-    if not model_registry.exists(config.model.model_adapter):
-        raise ContractMismatchError(
-            f"Model adapter '{config.model.model_adapter}' is not registered"
-        )
-
-    model = model_registry.create(
-        config.model.model_adapter,
-        params={
-            **config.model.model_params,
-            "model_ref": config.model.model_ref,
-        },
+    has_multi_model_nodes = any(
+        node.node_type in {"multi_model_train", "multi_model_evaluate"} for node in config.workflow.nodes
     )
 
-    if config.run.modality not in model.supported_modalities and "multimodal" not in model.supported_modalities:
-        raise ContractMismatchError(
-            f"Model adapter '{config.model.model_adapter}' does not support modality '{config.run.modality}'"
+    if not has_multi_model_nodes:
+        validate_model_contract(
+            model_adapter=config.model.model_adapter,
+            model_ref=config.model.model_ref,
+            model_source=config.model.model_source,
+            model_params=dict(config.model.model_params),
+            modality=config.run.modality,
+            available_fields=set(field.strip() for field in config.data.available_fields if field.strip()),
         )
 
-    required = model.required_preprocessors()
-    for name in required:
-        if not preprocessor_registry.exists(name):
-            raise ContractMismatchError(
-                f"Required preprocessor '{name}' for model '{config.model.model_adapter}' is not registered"
-            )
-
-    declared_fields = {field.strip() for field in config.data.available_fields if field.strip()}
-    required_fields = model.required_input_fields()
-    if required_fields and not declared_fields:
-        raise ContractMismatchError(
-            "Data config must declare available_fields when model defines required_input_fields"
-        )
-    missing_fields = sorted(required_fields - declared_fields)
-    if missing_fields:
-        raise ContractMismatchError(
-            f"Model adapter '{config.model.model_adapter}' requires missing data fields: {missing_fields}"
-        )
-
-    if config.model.model_source == "huggingface":
-        metadata = model.contract_metadata()
-        if "hf_processor" not in metadata:
-            raise ContractMismatchError(
-                f"Model adapter '{config.model.model_adapter}' must provide hf_processor metadata"
-            )
+    for node in config.workflow.nodes:
+        if node.node_type not in {"multi_model_train", "multi_model_evaluate"}:
+            continue
+        continue_on_error = bool(node.params.get("continue_on_error", True))
+        models = node.params.get("models", [])
+        if not isinstance(models, list):
+            raise ContractMismatchError(f"Workflow node '{node.id}' models must be a list")
+        for model_def in models:
+            if not isinstance(model_def, dict):
+                raise ContractMismatchError(f"Workflow node '{node.id}' has non-object model entry")
+            adapter = str(model_def.get("model_adapter", "")).strip()
+            if not adapter:
+                raise ContractMismatchError(f"Workflow node '{node.id}' model entry missing model_adapter")
+            try:
+                validate_model_contract(
+                    model_adapter=adapter,
+                    model_ref=str(model_def.get("model_ref", config.model.model_ref)),
+                    model_source=str(model_def.get("model_source", config.model.model_source)),
+                    model_params=dict(model_def.get("model_params", {})),
+                    modality=config.run.modality,
+                    available_fields=set(field.strip() for field in config.data.available_fields if field.strip()),
+                )
+            except ContractMismatchError:
+                if continue_on_error:
+                    continue
+                raise
 
     for name in config.preprocessing.optional_preprocessors:
         if not preprocessor_registry.exists(name):
@@ -99,6 +96,56 @@ def validate_component_compatibility(config: ExperimentConfig) -> None:
         if "audio" not in config.model.model_ref and "vision" not in config.model.model_ref:
             raise ContractMismatchError(
                 "Multimodal + huggingface config requires explicit model_ref indicating modality support"
+            )
+
+
+def validate_model_contract(
+    model_adapter: str,
+    model_ref: str,
+    model_source: str,
+    model_params: dict[str, Any],
+    modality: str,
+    available_fields: set[str],
+) -> None:
+    if not model_registry.exists(model_adapter):
+        raise ContractMismatchError(f"Model adapter '{model_adapter}' is not registered")
+
+    model = model_registry.create(
+        model_adapter,
+        params={
+            **model_params,
+            "model_ref": model_ref,
+        },
+    )
+
+    if modality not in model.supported_modalities and "multimodal" not in model.supported_modalities:
+        raise ContractMismatchError(
+            f"Model adapter '{model_adapter}' does not support modality '{modality}'"
+        )
+
+    required = model.required_preprocessors()
+    for name in required:
+        if not preprocessor_registry.exists(name):
+            raise ContractMismatchError(
+                f"Required preprocessor '{name}' for model '{model_adapter}' is not registered"
+            )
+
+    required_fields = model.required_input_fields()
+    if required_fields and not available_fields:
+        raise ContractMismatchError(
+            "Data config must declare available_fields when model defines required_input_fields"
+        )
+    missing_fields = sorted(required_fields - available_fields)
+    if missing_fields:
+        raise ContractMismatchError(
+            f"Model adapter '{model_adapter}' requires missing data fields: {missing_fields}"
+        )
+
+    if model_source == "huggingface":
+        metadata = model.contract_metadata()
+        if "hf_processor" not in metadata:
+            raise ContractMismatchError(
+                f"Model adapter '{model_adapter}' must provide hf_processor metadata"
             )
 
 

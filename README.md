@@ -46,6 +46,30 @@ Run observability enhancements are implemented:
 - CLI support for resume-run and checkpoint-info
 - Manifest artifacts written under artifacts/manifests for auditability
 
+Multi-model orchestration baseline is implemented:
+- Workflow nodes: multi_model_train and multi_model_evaluate
+- Continue-on-error model execution with per-model error capture
+- Weighted voting aggregate summary and per-model metric outputs
+- Parallel execution with worker cap and per-model checkpoints
+
+Six-model adapter behavior is now hybrid:
+- Hugging Face adapters support optional real model snapshot download for non-heuristic backend mode
+- Offline-safe heuristic fallback remains default for deterministic architecture validation
+- Custom adapters now follow paper-inspired scoring/fusion logic with explicit preprocessing contracts
+
+HF adapter backend modes:
+- `heuristic` (default): deterministic score surrogate with no network/model runtime
+- `snapshot`: downloads HF model snapshot and records local model path metadata
+- `transformers`: attempts live inference via `transformers` pipeline, with automatic fallback to heuristic when runtime/input requirements are not met
+
+To enable live HF inference backends, install optional extras:
+
+```bash
+pip install -e .[hf_runtime]
+```
+
+See [configs/multi_model_example.yaml](configs/multi_model_example.yaml) for a six-model execution template.
+
 ## Quick Start
 
 1. Install dependencies:

@@ -28,6 +28,22 @@ class BuiltinDatasetCatalog(DatasetResolver):
                 "description": "Template for HF-hosted respiratory audio dataset mirrors.",
                 "modality": "audio",
             },
+            "respiratory_audio_mock": {
+                "dataset_id": "respiratory_audio_mock",
+                "provider": "huggingface_respiratory",
+                "source_ref": "mock",
+                "required_files": [],
+                "description": "Local mock respiratory audio dataset for offline testing.",
+                "modality": "audio",
+            },
+            "respiratory_multimodal_mock": {
+                "dataset_id": "respiratory_multimodal_mock",
+                "provider": "huggingface_respiratory",
+                "source_ref": "mock_multimodal",
+                "required_files": [],
+                "description": "Local mock multimodal respiratory dataset with audio + clinical features.",
+                "modality": "multimodal",
+            },
         }
 
     def list_datasets(self) -> list[Mapping[str, Any]]:
