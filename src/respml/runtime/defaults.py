@@ -6,13 +6,26 @@ from typing import Any
 from respml.core.contracts import Batch, Prediction, RunContext, Sample
 from respml.core.interfaces import ModelAdapter, WorkflowNode
 from respml.core.registry import (
+    dataset_downloader_registry,
+    dataset_hook_registry,
+    dataset_resolver_registry,
+    dataset_verifier_registry,
+    evaluator_registry,
     model_registry,
     preprocessor_registry,
     training_engine_registry,
     workflow_node_registry,
 )
 from respml.adapters.custom_model import UserDefinedModelAdapter
+from respml.checkpoint.store import load_checkpoint, save_checkpoint
+from respml.data.catalog import BuiltinDatasetCatalog
+from respml.data.downloaders.hf import HuggingFaceDatasetDownloader
+from respml.data.downloaders.local import LocalDatasetDownloader
+from respml.data.hooks import NoOpDatasetHook
+from respml.data.verify import Sha256DatasetVerifier
 from respml.engines.pytorch.trainer import PytorchTrainingEngine
+from respml.evaluation.metrics import BasicClassificationEvaluator
+from respml.evaluation.safety_checks import run_safety_checks
 from respml.preprocessing.builtins import (
     AmplitudeNormalizationAliasPreprocessor,
     AudioAmplitudeNormalizationPreprocessor,
@@ -138,6 +151,7 @@ class TrainNode(WorkflowNode):
         model_cfg = config.get("model", {})
         preprocess_cfg = config.get("preprocessing", {})
         training_cfg = config.get("training", {})
+        checkpoint_cfg = config.get("checkpoint", {})
 
         model = _build_model(model_cfg)
 
@@ -169,7 +183,27 @@ class TrainNode(WorkflowNode):
             "split_sizes": {name: len(items) for name, items in transformed.items()},
             "state": pipeline.snapshot_state(),
         }
+        state["_transformed_splits"] = transformed
         state["training"] = train_result
+
+        if bool(checkpoint_cfg.get("enabled", True)):
+            checkpoint_payload = {
+                "config": config,
+                "preprocessing": state.get("preprocessing", {}),
+                "training": state.get("training", {}),
+                "evaluation": state.get("evaluation", {}),
+                "resumed_from": state.get("resume", {}).get("path"),
+            }
+            checkpoint_path = save_checkpoint(
+                target_dir=str(checkpoint_cfg.get("target_dir", "artifacts/checkpoints")),
+                run_id=context.run_id,
+                payload=checkpoint_payload,
+                file_name=checkpoint_cfg.get("file_name"),
+            )
+            state["checkpoint"] = {
+                "enabled": True,
+                "path": checkpoint_path,
+            }
         state.setdefault("events", []).append(
             {
                 "node": self.node_type,
@@ -183,6 +217,103 @@ class TrainNode(WorkflowNode):
         LOGGER.info(
             "training completed",
             extra={"run_id": context.run_id, "component": "workflow", "event": "train.completed"},
+        )
+        return state
+
+
+class ResumeNode(WorkflowNode):
+    def __init__(self, params: dict[str, Any] | None = None) -> None:
+        self.params = params or {}
+
+    @property
+    def node_type(self) -> str:
+        return "resume"
+
+    def execute(self, state: dict[str, Any], context: RunContext) -> dict[str, Any]:
+        config = state.get("config", {})
+        checkpoint_cfg = config.get("checkpoint", {})
+
+        path = str(self.params.get("path") or checkpoint_cfg.get("resume_from") or "").strip()
+        if not path:
+            state["resume"] = {"enabled": False}
+            return state
+
+        checkpoint = load_checkpoint(path)
+        payload = dict(checkpoint.get("payload", {}))
+        state["resume"] = {
+            "enabled": True,
+            "path": path,
+            "run_id": checkpoint.get("run_id"),
+        }
+        state["resume_payload"] = payload
+
+        previous_preprocessing = payload.get("preprocessing", {})
+        previous_training = payload.get("training", {})
+        if previous_preprocessing:
+            state["preprocessing_previous"] = previous_preprocessing
+        if previous_training:
+            state["training_previous"] = previous_training
+
+        state.setdefault("events", []).append(
+            {
+                "node": self.node_type,
+                "status": "loaded",
+                "path": path,
+                "source_run_id": checkpoint.get("run_id"),
+            }
+        )
+        LOGGER.info(
+            "checkpoint resumed",
+            extra={"run_id": context.run_id, "component": "workflow", "event": "resume.loaded"},
+        )
+        return state
+
+
+class EvaluateNode(WorkflowNode):
+    def __init__(self, params: dict[str, Any] | None = None) -> None:
+        self.params = params or {}
+
+    @property
+    def node_type(self) -> str:
+        return "evaluate"
+
+    def execute(self, state: dict[str, Any], context: RunContext) -> dict[str, Any]:
+        config = state.get("config", {})
+        model_cfg = config.get("model", {})
+        eval_cfg = config.get("evaluation", {})
+
+        if not bool(eval_cfg.get("enabled", True)):
+            state["evaluation"] = {"enabled": False}
+            return state
+
+        model = _build_model(model_cfg)
+        splits = state.get("_transformed_splits") or _mock_splits_for_modality(context.modality)
+        target_split = str(self.params.get("split", "test")).strip().lower()
+        samples = list(splits.get(target_split, []))
+
+        evaluator = evaluator_registry.create(
+            str(self.params.get("evaluator", "classification_basic")),
+            params={"threshold": float(eval_cfg.get("threshold", 0.5))},
+        )
+        metrics = evaluator.evaluate(model=model, samples=samples, context=context)
+        safety = run_safety_checks(splits)
+
+        state["evaluation"] = {
+            "split": target_split,
+            "metrics": metrics,
+            "safety": safety,
+        }
+        state.setdefault("events", []).append(
+            {
+                "node": self.node_type,
+                "status": "evaluated",
+                "split": target_split,
+                "metric_keys": sorted(metrics),
+            }
+        )
+        LOGGER.info(
+            "evaluation completed",
+            extra={"run_id": context.run_id, "component": "workflow", "event": "evaluate.completed"},
         )
         return state
 
@@ -240,6 +371,14 @@ def _mock_splits_for_modality(modality: str) -> dict[str, list[Sample]]:
 
 
 def register_default_components() -> None:
+    dataset_resolver_registry.register("builtin", BuiltinDatasetCatalog, overwrite=True)
+    dataset_downloader_registry.register("local", LocalDatasetDownloader, overwrite=True)
+    dataset_downloader_registry.register("huggingface", HuggingFaceDatasetDownloader, overwrite=True)
+    dataset_verifier_registry.register("sha256", Sha256DatasetVerifier, overwrite=True)
+    dataset_hook_registry.register("noop", NoOpDatasetHook, overwrite=True)
+
+    evaluator_registry.register("classification_basic", BasicClassificationEvaluator, overwrite=True)
+
     model_registry.register("hf_audio_adapter", HFAudioModelAdapter, overwrite=True)
     model_registry.register("hf_image_adapter", HFImageModelAdapter, overwrite=True)
     model_registry.register("custom_model_adapter", CustomModelAdapter, overwrite=True)
@@ -258,5 +397,7 @@ def register_default_components() -> None:
     preprocessor_registry.register("noise_reduction", NoiseReductionPreprocessor, overwrite=True)
 
     workflow_node_registry.register("validate", ValidateNode, overwrite=True)
+    workflow_node_registry.register("resume", ResumeNode, overwrite=True)
     workflow_node_registry.register("train", TrainNode, overwrite=True)
+    workflow_node_registry.register("evaluate", EvaluateNode, overwrite=True)
     workflow_node_registry.register("export", ExportNode, overwrite=True)

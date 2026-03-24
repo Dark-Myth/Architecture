@@ -6,6 +6,8 @@ from respml.config.schema import ExperimentConfig
 from respml.core.contracts import RunContext
 from respml.core.errors import ContractMismatchError, WorkflowExecutionError
 from respml.core.registry import (
+    dataset_downloader_registry,
+    dataset_resolver_registry,
     model_registry,
     preprocessor_registry,
     training_engine_registry,
@@ -34,6 +36,14 @@ def validate_component_compatibility(config: ExperimentConfig) -> None:
         raise ContractMismatchError(
             f"Training engine '{config.training.engine}' is not registered"
         )
+
+    if not dataset_downloader_registry.exists(config.acquisition.provider):
+        raise ContractMismatchError(
+            f"Dataset provider '{config.acquisition.provider}' is not registered"
+        )
+
+    if config.acquisition.dataset_id and not dataset_resolver_registry.exists("builtin"):
+        raise ContractMismatchError("Dataset resolver 'builtin' is not registered")
 
     if not model_registry.exists(config.model.model_adapter):
         raise ContractMismatchError(

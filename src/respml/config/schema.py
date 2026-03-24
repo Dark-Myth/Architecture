@@ -32,6 +32,17 @@ class DataConfig(BaseModel):
         return value
 
 
+class DatasetAcquisitionConfig(BaseModel):
+    provider: Literal["local", "huggingface", "http_archive"] = "local"
+    source_ref: str = ""
+    dataset_id: str | None = None
+    target_dir: str = "artifacts/datasets/default"
+    expected_hashes: dict[str, str] = Field(default_factory=dict)
+    required_files: list[str] = Field(default_factory=list)
+    hooks: dict[str, list[str]] = Field(default_factory=dict)
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
 class ModelConfig(BaseModel):
     model_source: Literal["huggingface", "local", "custom"]
     model_ref: str = Field(min_length=2)
@@ -51,6 +62,18 @@ class TrainingConfig(BaseModel):
     learning_rate: float = Field(default=1e-4, gt=0)
     mixed_precision: bool = False
     multi_gpu: bool = False
+
+
+class EvaluationConfig(BaseModel):
+    enabled: bool = True
+    threshold: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+class CheckpointConfig(BaseModel):
+    enabled: bool = True
+    target_dir: str = "artifacts/checkpoints"
+    file_name: str | None = None
+    resume_from: str | None = None
 
 
 class WorkflowNodeConfig(BaseModel):
@@ -73,8 +96,11 @@ class LoggingConfig(BaseModel):
 class ExperimentConfig(BaseModel):
     run: RunConfig
     data: DataConfig
+    acquisition: DatasetAcquisitionConfig = Field(default_factory=DatasetAcquisitionConfig)
     model: ModelConfig
     preprocessing: PreprocessingConfig = Field(default_factory=PreprocessingConfig)
     training: TrainingConfig = Field(default_factory=TrainingConfig)
+    evaluation: EvaluationConfig = Field(default_factory=EvaluationConfig)
+    checkpoint: CheckpointConfig = Field(default_factory=CheckpointConfig)
     workflow: WorkflowConfig = Field(default_factory=WorkflowConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)

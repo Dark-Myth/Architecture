@@ -26,6 +26,62 @@ class DatasetAdapter(ABC):
         raise NotImplementedError
 
 
+class DatasetResolver(ABC):
+    """Resolves dataset IDs into concrete provider/source definitions."""
+
+    @abstractmethod
+    def list_datasets(self) -> list[Mapping[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def resolve(self, dataset_id: str, context: Mapping[str, Any]) -> Mapping[str, Any]:
+        raise NotImplementedError
+
+
+class DatasetDownloader(ABC):
+    """Downloads or materializes datasets into a local target directory."""
+
+    @property
+    @abstractmethod
+    def provider_name(self) -> str:
+        raise NotImplementedError
+
+    @abstractmethod
+    def download(
+        self,
+        source_ref: str,
+        target_dir: str,
+        options: Mapping[str, Any] | None = None,
+    ) -> list[str]:
+        raise NotImplementedError
+
+
+class DatasetVerifier(ABC):
+    """Verifies downloaded datasets using expected file and hash constraints."""
+
+    @abstractmethod
+    def verify(
+        self,
+        target_dir: str,
+        required_files: list[str] | None = None,
+        expected_hashes: Mapping[str, str] | None = None,
+    ) -> Mapping[str, Any]:
+        raise NotImplementedError
+
+
+class DatasetHook(ABC):
+    """Hook contract for extending dataset lifecycle behavior."""
+
+    @property
+    @abstractmethod
+    def hook_name(self) -> str:
+        raise NotImplementedError
+
+    @abstractmethod
+    def run(self, payload: Mapping[str, Any]) -> Mapping[str, Any]:
+        raise NotImplementedError
+
+
 class FeaturePreprocessor(ABC):
     """Defines fit/transform lifecycle for preprocessing stages."""
 

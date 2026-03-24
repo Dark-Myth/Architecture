@@ -18,6 +18,20 @@ data:
     val: 0.15
     test: 0.15
 
+acquisition:
+  provider: "local"
+  dataset_id: "icbhi_2017"
+  source_ref: ""
+  target_dir: "artifacts/datasets/icbhi_2017"
+  expected_hashes: {}
+  required_files: []
+  hooks:
+    pre_download:
+      - "noop"
+    post_download: []
+  options:
+    copy: false
+
 model:
   model_source: "huggingface"
   model_ref: "openai/whisper-small"
@@ -41,16 +55,35 @@ training:
   mixed_precision: true
   multi_gpu: false
 
+evaluation:
+  enabled: true
+  threshold: 0.5
+
+checkpoint:
+  enabled: true
+  target_dir: "artifacts/checkpoints"
+  file_name: "resp-run-001.checkpoint.json"
+  resume_from: null
+
 workflow:
   mode: "linear"
   nodes:
     - id: "validate_inputs"
       node_type: "validate"
       params: {}
+    - id: "resume_optional"
+      node_type: "resume"
+      params:
+        path: ""
     - id: "train_model"
       node_type: "train"
       params:
         epochs: 5
+    - id: "evaluate_model"
+      node_type: "evaluate"
+      params:
+        split: "test"
+        evaluator: "classification_basic"
     - id: "export_artifacts"
       node_type: "export"
       params:

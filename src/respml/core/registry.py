@@ -41,7 +41,12 @@ class ComponentRegistry:
 
 
 dataset_registry = ComponentRegistry("dataset")
+dataset_resolver_registry = ComponentRegistry("dataset_resolver")
+dataset_downloader_registry = ComponentRegistry("dataset_downloader")
+dataset_verifier_registry = ComponentRegistry("dataset_verifier")
+dataset_hook_registry = ComponentRegistry("dataset_hook")
 preprocessor_registry = ComponentRegistry("preprocessor")
 model_registry = ComponentRegistry("model")
 training_engine_registry = ComponentRegistry("training_engine")
+evaluator_registry = ComponentRegistry("evaluator")
 workflow_node_registry = ComponentRegistry("workflow_node")
