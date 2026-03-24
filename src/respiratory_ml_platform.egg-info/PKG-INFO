@@ -1,0 +1,45 @@
+Metadata-Version: 2.4
+Name: respiratory-ml-platform
+Version: 0.1.0
+Summary: Extensible ML training platform for respiratory disease prediction
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: pydantic>=2.6
+Requires-Dist: PyYAML>=6.0
+
+# Respiratory ML Platform
+
+This repository contains a modular Python architecture for early respiratory disease prediction.
+
+## Current Status
+
+Phase 1 foundation is implemented:
+- Interface-first contracts for data, preprocessing, model, and engine boundaries
+- Registry-based plugin loading
+- YAML + pydantic configuration validation
+- Workflow inspection and basic execution scaffolding
+
+Preprocessing baseline (Option 1) is implemented:
+- Mandatory model preprocessors + optional user preprocessors in deterministic order
+- Train-only fit lifecycle for fitted preprocessors
+- Split-wise transform application and serialized preprocessor state snapshots
+
+## Quick Start
+
+1. Install dependencies:
+
+```bash
+pip install -e .
+```
+
+2. Validate config:
+
+```bash
+respml validate-config --config configs/example.yaml
+```
+
+3. Inspect workflow:
+
+```bash
+respml inspect-workflow --config configs/example.yaml
+```

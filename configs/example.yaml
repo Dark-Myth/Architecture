@@ -9,6 +9,10 @@ data:
   source_params:
     path: "data/respiratory_signals.csv"
   dataset_adapter: "resp_audio_adapter"
+  available_fields:
+    - "signal"
+    - "amplitude"
+    - "label"
   split_ratio:
     train: 0.7
     val: 0.15

@@ -16,6 +16,7 @@ class DataConfig(BaseModel):
     source_type: str = Field(min_length=2)
     source_params: dict[str, Any] = Field(default_factory=dict)
     dataset_adapter: str = Field(min_length=2)
+    available_fields: list[str] = Field(default_factory=list)
     split_ratio: dict[str, float] = Field(default_factory=lambda: {"train": 0.7, "val": 0.15, "test": 0.15})
 
     @field_validator("split_ratio")

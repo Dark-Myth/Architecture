@@ -45,6 +45,12 @@ class FeaturePreprocessor(ABC):
     def fit(self, samples: list[Sample], context: RunContext) -> None:
         del samples, context
 
+    def get_state(self) -> dict[str, Any]:
+        return {}
+
+    def load_state(self, state: Mapping[str, Any]) -> None:
+        del state
+
     @abstractmethod
     def transform(self, samples: list[Sample], context: RunContext) -> list[Sample]:
         raise NotImplementedError
@@ -66,6 +72,12 @@ class ModelAdapter(ABC):
     @abstractmethod
     def required_preprocessors(self) -> list[str]:
         raise NotImplementedError
+
+    def required_input_fields(self) -> set[str]:
+        return set()
+
+    def contract_metadata(self) -> Mapping[str, Any]:
+        return {}
 
     @abstractmethod
     def train_step(self, batch: Batch, context: RunContext) -> Mapping[str, float]:
