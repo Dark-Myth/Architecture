@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any, Iterable, Mapping
+
+from respml.core.contracts import Batch, Prediction, RunContext, Sample
+
+
+class DataSource(ABC):
+    """Loads raw records from external systems."""
+
+    @abstractmethod
+    def read_records(self) -> Iterable[Mapping[str, Any]]:
+        raise NotImplementedError
+
+
+class DatasetAdapter(ABC):
+    """Converts raw records into canonical samples and splits."""
+
+    @abstractmethod
+    def load(self, source: DataSource, context: RunContext) -> list[Sample]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def split(self, samples: list[Sample], context: RunContext) -> dict[str, list[Sample]]:
+        raise NotImplementedError
+
+
+class FeaturePreprocessor(ABC):
+    """Defines fit/transform lifecycle for preprocessing stages."""
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        raise NotImplementedError
+
+    @property
+    def requires_fit(self) -> bool:
+        return False
+
+    @property
+    def is_mandatory_for_model(self) -> bool:
+        return False
+
+    def fit(self, samples: list[Sample], context: RunContext) -> None:
+        del samples, context
+
+    @abstractmethod
+    def transform(self, samples: list[Sample], context: RunContext) -> list[Sample]:
+        raise NotImplementedError
+
+
+class ModelAdapter(ABC):
+    """Wraps model source specifics behind a common contract."""
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def supported_modalities(self) -> set[str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def required_preprocessors(self) -> list[str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def train_step(self, batch: Batch, context: RunContext) -> Mapping[str, float]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def predict(self, batch: Batch, context: RunContext) -> list[Prediction]:
+        raise NotImplementedError
+
+
+class TrainingEngine(ABC):
+    """Coordinates epochs, batching, optimization, and callbacks."""
+
+    @abstractmethod
+    def train(
+        self,
+        model: ModelAdapter,
+        splits: dict[str, list[Sample]],
+        preprocessors: list[FeaturePreprocessor],
+        context: RunContext,
+    ) -> Mapping[str, Any]:
+        raise NotImplementedError
+
+
+class Evaluator(ABC):
+    """Computes metrics for validation/test splits."""
+
+    @abstractmethod
+    def evaluate(
+        self,
+        model: ModelAdapter,
+        samples: list[Sample],
+        context: RunContext,
+    ) -> Mapping[str, float]:
+        raise NotImplementedError
+
+
+class InferenceEngine(ABC):
+    """Runs inference with a model on canonical samples."""
+
+    @abstractmethod
+    def run(self, model: ModelAdapter, samples: list[Sample], context: RunContext) -> list[Prediction]:
+        raise NotImplementedError
+
+
+class WorkflowNode(ABC):
+    """Composable node abstraction for user-defined workflows."""
+
+    @property
+    @abstractmethod
+    def node_type(self) -> str:
+        raise NotImplementedError
+
+    @abstractmethod
+    def execute(self, state: dict[str, Any], context: RunContext) -> dict[str, Any]:
+        raise NotImplementedError
+
+
+class ArtifactStore(ABC):
+    """Persists and loads run artifacts such as checkpoints and manifests."""
+
+    @abstractmethod
+    def save(self, key: str, payload: Any, context: RunContext) -> str:
+        raise NotImplementedError
+
+    @abstractmethod
+    def load(self, key: str, context: RunContext) -> Any:
+        raise NotImplementedError

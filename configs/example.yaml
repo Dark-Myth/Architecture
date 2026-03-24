@@ -1,0 +1,58 @@
+run:
+  run_id: "resp-run-001"
+  seed: 42
+  task_type: "respiratory_classification"
+  modality: "audio"
+
+data:
+  source_type: "local_csv"
+  source_params:
+    path: "data/respiratory_signals.csv"
+  dataset_adapter: "resp_audio_adapter"
+  split_ratio:
+    train: 0.7
+    val: 0.15
+    test: 0.15
+
+model:
+  model_source: "huggingface"
+  model_ref: "openai/whisper-small"
+  model_adapter: "hf_audio_adapter"
+  model_params:
+    num_labels: 3
+
+preprocessing:
+  optional_preprocessors:
+    - "noise_reduction"
+    - "amplitude_normalization"
+  preprocessor_params:
+    noise_reduction:
+      level: "medium"
+
+training:
+  engine: "pytorch"
+  epochs: 5
+  batch_size: 8
+  learning_rate: 0.0001
+  mixed_precision: true
+  multi_gpu: false
+
+workflow:
+  mode: "linear"
+  nodes:
+    - id: "validate_inputs"
+      node_type: "validate"
+      params: {}
+    - id: "train_model"
+      node_type: "train"
+      params:
+        epochs: 5
+    - id: "export_artifacts"
+      node_type: "export"
+      params:
+        destination: "artifacts/models/resp-run-001"
+
+logging:
+  level: "INFO"
+  output_dir: "artifacts/logs"
+  emit_json: true
