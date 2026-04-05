@@ -80,19 +80,19 @@ workflow:
         models:
           - model_id: "hf_audio_small"
             model_source: "huggingface"
-            model_ref: "openai/whisper-small"
+            model_ref: "MIT/ast-finetuned-audioset-10-10-0.4593"
             model_adapter: "hf_resp_audio_small"
             model_params:
               backend_mode: "heuristic"
           - model_id: "hf_audio_base"
             model_source: "huggingface"
-            model_ref: "openai/whisper-base"
+            model_ref: "MIT/ast-finetuned-speech-commands-v2"
             model_adapter: "hf_resp_audio_base"
             model_params:
               backend_mode: "heuristic"
           - model_id: "hf_vit_image"
             model_source: "huggingface"
-            model_ref: "google/vit-base-patch16-224-in21k"
+            model_ref: "nickmuchi/vit-finetuned-chest-xray-pneumonia"
             model_adapter: "hf_resp_vit_image"
             model_params:
               backend_mode: "heuristic"
